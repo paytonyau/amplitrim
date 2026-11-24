@@ -1,0 +1,203 @@
+<tool id="amplitrim" name="AmpliTrim" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>recommend DADA2 truncation lengths and maxEE for paired-end amplicon reads</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="edam_ontology"/>
+    <expand macro="requirements"/>
+    <version_command>amplitrim --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+#import re
+mkdir -p reads work out &&
+#for $pair in $reads
+    #set $sample = $re.sub('[^A-Za-z0-9.-]', '-', str($pair.name))
+    #set $ext = '.fastq.gz' if $pair.forward.is_of_type('fastqsanger.gz') else '.fastq'
+    ln -s '$pair.forward' 'reads/${sample}_R1${ext}' &&
+    ln -s '$pair.reverse' 'reads/${sample}_R2${ext}' &&
+#end for
+amplitrim
+    --input-dir reads
+    --work-dir work
+    --out-dir out
+    --min-overlap '$min_overlap'
+    #if $marker_type.marker == 'its'
+        --its
+        #if int($marker_type.min_len) != 50
+            --min-len '$marker_type.min_len'
+        #end if
+        #if int($marker_type.trim_window) != 4
+            --trim-window '$marker_type.trim_window'
+        #end if
+        #if float($marker_type.trim_quality) != 15
+            --trim-quality '$marker_type.trim_quality'
+        #end if
+        #if float($marker_type.trim_advice_below) != 1
+            --trim-advice-below '$marker_type.trim_advice_below'
+        #end if
+    #else
+        #if str($marker_type.trunc_len).strip()
+            --trunc-len '$marker_type.trunc_len'
+        #end if
+    #end if
+    #if str($advanced.max_ee).strip()
+        --max-ee '$advanced.max_ee'
+    #end if
+    #if int($advanced.trunc_q) != 2
+        --trunc-q '$advanced.trunc_q'
+    #end if
+    #if int($advanced.max_mismatch) != 0
+        --max-mismatch '$advanced.max_mismatch'
+    #end if
+    #if int($advanced.max_pairs) != 50000
+        --max-pairs '$advanced.max_pairs'
+    #end if
+    ]]></command>
+    <inputs>
+        <expand macro="reads_param"/>
+        <conditional name="marker_type">
+            <param name="marker" type="select" label="Amplicon type" help="16S amplicons are of about one length; ITS amplicons vary a lot in length, so no fixed truncation length is recommended.">
+                <option value="16s" selected="true">16S (amplicons of about one length)</option>
+                <option value="its">ITS (amplicon lengths vary)</option>
+            </param>
+            <when value="16s">
+                <param argument="--trunc-len" type="text" optional="true" label="Evaluate this cut instead of searching (forward,reverse)"
+                       help="For example 240,200. Leave empty to let AmpliTrim search for the cut.">
+                    <validator type="regex" message="Two whole numbers separated by a comma, for example 240,200.">^[0-9]+,[0-9]+$</validator>
+                </param>
+            </when>
+            <when value="its">
+                <param argument="--min-len" type="integer" min="1" value="50" label="DADA2 minLen" help="Reads shorter than this after truncation are dropped. The default, 50, is the tested value."/>
+                <param argument="--trim-window" type="integer" min="1" value="4" label="Window of the trim that AmpliTrim advises" help="Bases in the sliding window. The default, 4, is the tested value."/>
+                <param argument="--trim-quality" type="float" min="0" max="40" value="15" label="Mean quality of the trim" help="A read is cut before the first window below this mean quality. The default, 15, is the tested value."/>
+                <param argument="--trim-advice-below" type="float" min="0" max="1" value="1" label="Advise the trim when fewer than this share of pairs pass at maxEE 2,2"
+                       help="1 (the default) advises the trim for all paired-end reads; 0.5 is the rule of version 0.3."/>
+            </when>
+        </conditional>
+        <param argument="--min-overlap" type="integer" min="12" max="20" value="12" label="Minimum overlap (nt)"
+               help="Use the same value as the minOverlap of your DADA2 mergePairs call. 12 is the DADA2 default."/>
+        <section name="advanced" title="Advanced settings" expanded="false">
+            <param argument="--max-ee" type="text" optional="true" label="Use this maxEE instead of the computed one (F[,R])"
+                   help="For example 2 or 2,3. Leave empty to let AmpliTrim compute it from your reads.">
+                <validator type="regex" message="One or two numbers, for example 2 or 2,3.">^[0-9]+(\.[0-9]+)?(,[0-9]+(\.[0-9]+)?)?$</validator>
+            </param>
+            <param argument="--trunc-q" type="integer" min="0" max="40" value="2" label="DADA2 truncQ" help="The default, 2, is the tested value; others are untested."/>
+            <param argument="--max-mismatch" type="integer" min="0" value="0" label="DADA2 mergePairs maxMismatch" help="The default, 0, is the tested value; larger values raised false sequences on ITS."/>
+            <param argument="--max-pairs" type="integer" min="0" value="50000" label="Read pairs analysed, at most" help="0 analyses every pair."/>
+        </section>
+    </inputs>
+    <outputs>
+        <data name="report" format="markdown" from_work_dir="out/REPORT.md" label="${tool.name} report on ${on_string}"/>
+        <data name="summary" format="json" from_work_dir="out/summary.json" label="${tool.name} summary (JSON) on ${on_string}"/>
+        <data name="figure" format="png" from_work_dir="out/summary.png" label="${tool.name} summary figure on ${on_string}"/>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="3">
+            <param name="reads">
+                <collection type="list:paired">
+                    <element name="sampleA">
+                        <collection type="paired">
+                            <element name="forward" value="sampleA_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleA_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                    <element name="sampleB">
+                        <collection type="paired">
+                            <element name="forward" value="sampleB_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleB_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                </collection>
+            </param>
+            <conditional name="marker_type">
+                <param name="marker" value="16s"/>
+            </conditional>
+            <output name="report">
+                <assert_contents>
+                    <has_text text="Recommended settings"/>
+                    <has_text text="truncLenF"/>
+                    <has_text text="mergePairs"/>
+                </assert_contents>
+            </output>
+            <output name="summary">
+                <assert_contents>
+                    <has_text text="recommended"/>
+                    <has_text text="truncLenF"/>
+                </assert_contents>
+            </output>
+            <output name="figure">
+                <assert_contents>
+                    <has_size value="150000" delta="100000"/>
+                </assert_contents>
+            </output>
+        </test>
+        <test expect_num_outputs="3">
+            <param name="reads">
+                <collection type="list:paired">
+                    <element name="sampleA">
+                        <collection type="paired">
+                            <element name="forward" value="sampleA_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleA_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                    <element name="sampleB">
+                        <collection type="paired">
+                            <element name="forward" value="sampleB_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleB_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                </collection>
+            </param>
+            <conditional name="marker_type">
+                <param name="marker" value="its"/>
+            </conditional>
+            <output name="report">
+                <assert_contents>
+                    <has_text text="Recommended settings"/>
+                    <has_text text="Not advised for ITS"/>
+                </assert_contents>
+            </output>
+            <output name="summary">
+                <assert_contents>
+                    <has_text text="recommended"/>
+                </assert_contents>
+            </output>
+            <output name="figure">
+                <assert_contents>
+                    <has_size value="150000" delta="100000"/>
+                </assert_contents>
+            </output>
+        </test>
+    </tests>
+    <help><![CDATA[
+**What it does**
+
+AmpliTrim recommends the settings of DADA2's quality filter for paired-end amplicon reads, from your own reads: the truncation lengths (``truncLenF``, ``truncLenR``) and
+``maxEE``. It reproduces DADA2's filter from the quality scores, finds the amplicon lengths by merging a sample of pairs with vsearch, and tests candidate settings on how
+many pairs pass the filter and merge. The result is a report with the settings to paste into DADA2 (R or QIIME 2), plus a JSON summary and a figure.
+
+**Input**
+
+A list of paired FASTQ files (a list:paired collection), one pair per sample. Remove adapters and primers first (for example with Cutadapt) and do not quality-trim the reads;
+their lengths may differ.
+
+**Amplicon type**
+
+* *16S*: AmpliTrim searches for the cut that merges the most pairs while covering the longest amplicons.
+* *ITS*: amplicon lengths vary, so no fixed truncation is recommended (as in DADA2's ITS workflow). The report advises cutting the poor read ends first with a sliding window
+  (use the tool **AmpliTrim trim**), then DADA2 with maxEE 2.
+
+**Outputs**
+
+* **Report**: the one file to read; it states the settings, what to expect, and what to check.
+* **Summary (JSON)**: the same numbers for pipelines.
+* **Summary figure**: a one-page picture of the result.
+
+**Validation**
+
+AmpliTrim was tested against real DADA2 runs on 24 public datasets (16S and ITS, including mock communities with a known answer). Every test was registered before it ran.
+The results, dataset by dataset, are at https://paytonyau.github.io/amplitrim-validation/ and the paper is cited below.
+
+Not advised: trimming single-end reads, ``truncQ`` above 2, ``minLen`` of 150 or more, or ``maxMismatch`` above 0 for ITS; the report says why when you choose such values.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>

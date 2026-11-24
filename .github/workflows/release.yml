@@ -6,7 +6,46 @@ on:
     types: [published]        # publishing a GitHub release: publishes to PyPI
 
 jobs:
+  check:
+    # before anything is built: the tag, amplitrim.__version__ and CHANGELOG.md must agree (release runs only; a manual TestPyPI run has no tag)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag, the package version and the changelog agree
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          python - <<'PY'
+          import os, re, sys
+          tag = os.environ["TAG"].lstrip("v")
+          version = re.search(r'__version__ = "([^"]+)"', open("amplitrim/__init__.py", encoding="utf-8").read()).group(1)
+          changelog = open("CHANGELOG.md", encoding="utf-8").read()
+          problems = []
+          if tag != version:
+              problems.append(f"the tag is {tag} but amplitrim.__version__ is {version}")
+          if not re.search(rf"^## {re.escape(tag)}\b", changelog, re.M):
+              problems.append(f"CHANGELOG.md has no section for {tag}")
+          if problems:
+              sys.exit("Stopped, nothing published: " + "; ".join(problems))
+          print("tag, version and changelog agree:", tag)
+          PY
+
+  test:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y vsearch
+      - run: python -m pip install --upgrade pip "setuptools>=77" wheel
+      - run: python -m pip install -e ".[test]"
+      - run: python -m pytest tests -q
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -50,3 +89,52 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  attach-to-release:
+    # the package files are added to the GitHub release page (release runs only)
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - name: Attach the package files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  galaxy-wrapper:
+    # Never blocks the release (nothing needs it). The Galaxy wrapper in galaxy/amplitrim can only move to a new version after Bioconda has it,
+    # so a wrapper that is behind is a reminder, not an error.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install planemo
+      - name: Lint the Galaxy wrapper
+        id: lint
+        continue-on-error: true
+        run: planemo lint --fail_level warn galaxy/amplitrim
+      - name: Report what needs attention
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          LINT: ${{ steps.lint.outcome }}
+        run: |
+          python - <<'PY'
+          import os, re
+          if os.environ["LINT"] != "success":
+              print("::warning title=Galaxy wrapper::planemo lint reported problems in galaxy/amplitrim (see the Lint step)")
+          wrapper = re.search(r'@TOOL_VERSION@">([^<]+)<', open("galaxy/amplitrim/macros.xml", encoding="utf-8").read()).group(1)
+          tag = os.environ.get("TAG", "").lstrip("v")
+          if tag and wrapper != tag:
+              print(f"::warning title=Galaxy wrapper::the wrapper is at {wrapper} and this release is {tag}. Once Bioconda has {tag}, set @TOOL_VERSION@ in galaxy/amplitrim/macros.xml and send the wrapper to the IUC.")
+          else:
+              print("the Galaxy wrapper is at", wrapper)
+          PY

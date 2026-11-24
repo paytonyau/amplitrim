@@ -1,0 +1,30 @@
+<macros>
+    <token name="@TOOL_VERSION@">0.4.1</token>
+    <token name="@VERSION_SUFFIX@">0</token>
+    <token name="@PROFILE@">23.0</token>
+    <xml name="requirements">
+        <requirements>
+            <requirement type="package" version="@TOOL_VERSION@">amplitrim</requirement>
+            <requirement type="package" version="3.8">matplotlib-base</requirement>
+        </requirements>
+    </xml>
+    <xml name="edam_ontology">
+        <edam_topics>
+            <edam_topic>topic_3174</edam_topic>
+            <edam_topic>topic_3697</edam_topic>
+        </edam_topics>
+        <edam_operations>
+            <edam_operation>operation_3192</edam_operation>
+            <edam_operation>operation_3218</edam_operation>
+        </edam_operations>
+    </xml>
+    <xml name="reads_param">
+        <param name="reads" type="data_collection" collection_type="list:paired" format="fastqsanger,fastqsanger.gz" label="Paired-end reads"
+               help="A list of paired FASTQ files, one pair per sample. Adapters and primers should be removed (for example with Cutadapt) and the reads should not be quality-trimmed; their lengths may differ."/>
+    </xml>
+    <xml name="citations">
+        <citations>
+            <citation type="doi">10.5281/zenodo.23860406</citation>
+        </citations>
+    </xml>
+</macros>

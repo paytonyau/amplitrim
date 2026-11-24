@@ -1,0 +1,14 @@
+name: amplitrim
+owner: iuc
+categories:
+  - Metagenomics
+  - Sequence Analysis
+  - Fastq Manipulation
+description: "AmpliTrim: recommend DADA2 truncation lengths and maxEE for paired-end amplicon reads, and trim the poor ends of ITS reads"
+long_description: |
+  AmpliTrim recommends the settings of DADA2's quality filter (truncLenF, truncLenR and maxEE) for paired-end amplicon reads, from the user's own reads, and cuts the poor ends of
+  ITS reads with a sliding window before DADA2. It reproduces DADA2's filter from the quality scores, finds the amplicon lengths by merging a sample of read pairs with vsearch,
+  and reports the settings with what to expect.
+homepage_url: https://github.com/paytonyau/amplitrim
+remote_repository_url: https://github.com/galaxyproject/tools-iuc/tree/main/tools/amplitrim
+type: unrestricted

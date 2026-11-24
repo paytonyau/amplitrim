@@ -1,0 +1,112 @@
+<tool id="amplitrim_trim" name="AmpliTrim trim" version="@TOOL_VERSION@+galaxy@VERSION_SUFFIX@" profile="@PROFILE@">
+    <description>cut the poor ends of ITS reads with a sliding window, before DADA2</description>
+    <macros>
+        <import>macros.xml</import>
+    </macros>
+    <expand macro="edam_ontology"/>
+    <expand macro="requirements"/>
+    <version_command>amplitrim --version</version_command>
+    <command detect_errors="exit_code"><![CDATA[
+#import re
+mkdir -p reads trimmed out &&
+#for $pair in $reads
+    #set $sample = $re.sub('[^A-Za-z0-9.-]', '-', str($pair.name))
+    #set $ext = '.fastq.gz' if $pair.forward.is_of_type('fastqsanger.gz') else '.fastq'
+    ln -s '$pair.forward' 'reads/${sample}_R1${ext}' &&
+    ln -s '$pair.reverse' 'reads/${sample}_R2${ext}' &&
+#end for
+amplitrim trim reads trimmed --window '$window' --quality '$quality' &&
+#for $pair in $reads
+    #set $sample = $re.sub('[^A-Za-z0-9.-]', '-', str($pair.name))
+    #set $name = str($pair.name).replace('/', '_')
+    #if $pair.forward.is_of_type('fastqsanger.gz')
+        mv 'trimmed/${sample}_R1.fastq.gz' 'out/${name}_forward.fastqsanger.gz' &&
+        mv 'trimmed/${sample}_R2.fastq.gz' 'out/${name}_reverse.fastqsanger.gz' &&
+    #else
+        gzip -c 'trimmed/${sample}_R1.fastq' > 'out/${name}_forward.fastqsanger.gz' &&
+        gzip -c 'trimmed/${sample}_R2.fastq' > 'out/${name}_reverse.fastqsanger.gz' &&
+    #end if
+#end for
+cp trimmed/amplitrim_trim.json trim_summary.json
+    ]]></command>
+    <inputs>
+        <expand macro="reads_param"/>
+        <param argument="--window" type="integer" min="1" value="4" label="Window (bases)"
+               help="Each read is cut before the first window of this many bases whose mean quality is below the limit below. The default, 4, was the best of twelve trims tested."/>
+        <param argument="--quality" type="float" min="0" max="40" value="15" label="Mean quality limit"
+               help="The default, 15, was the best of twelve trims tested; mean qualities of 18 and above were not safe on the mock communities."/>
+    </inputs>
+    <outputs>
+        <collection name="trimmed" type="list:paired" label="${tool.name} trimmed reads on ${on_string}">
+            <discover_datasets pattern="(?P&lt;identifier_0&gt;.+)_(?P&lt;identifier_1&gt;forward|reverse)\.fastqsanger\.gz$" format="fastqsanger.gz" directory="out" recurse="false"/>
+        </collection>
+        <data name="trim_summary" format="json" from_work_dir="trim_summary.json" label="${tool.name} summary (JSON) on ${on_string}"/>
+    </outputs>
+    <tests>
+        <test expect_num_outputs="2">
+            <param name="reads">
+                <collection type="list:paired">
+                    <element name="sampleA">
+                        <collection type="paired">
+                            <element name="forward" value="sampleA_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleA_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                    <element name="sampleB">
+                        <collection type="paired">
+                            <element name="forward" value="sampleB_R1.fastq.gz" ftype="fastqsanger.gz"/>
+                            <element name="reverse" value="sampleB_R2.fastq.gz" ftype="fastqsanger.gz"/>
+                        </collection>
+                    </element>
+                </collection>
+            </param>
+            <output_collection name="trimmed" type="list:paired" count="2">
+                <element name="sampleA">
+                    <element name="forward" ftype="fastqsanger.gz">
+                        <assert_contents>
+                            <has_size value="38000" delta="8000"/>
+                        </assert_contents>
+                    </element>
+                    <element name="reverse" ftype="fastqsanger.gz">
+                        <assert_contents>
+                            <has_size value="45000" delta="9000"/>
+                        </assert_contents>
+                    </element>
+                </element>
+                <element name="sampleB">
+                    <element name="forward" ftype="fastqsanger.gz"/>
+                    <element name="reverse" ftype="fastqsanger.gz"/>
+                </element>
+            </output_collection>
+            <output name="trim_summary">
+                <assert_contents>
+                    <has_text text="sampleA_R1.fastq.gz"/>
+                </assert_contents>
+            </output>
+        </test>
+    </tests>
+    <help><![CDATA[
+**What it does**
+
+Cuts the poor ends of ITS reads with a sliding window, before DADA2. Each read is cut before the first window of the chosen number of bases whose mean quality is below the limit;
+a read with no such window is kept whole. The forward and reverse files stay in step, read for read, so they can go to DADA2 as before (no truncation, ``truncQ = 2``,
+``minLen = 50``, ``maxEE`` 2,2; reads trimmed below ``minLen`` are dropped there).
+
+**Input**
+
+A list of paired FASTQ files. For ITS reads the tool **AmpliTrim** advises this trim and predicts how many pairs will then pass DADA2's filter.
+
+**Output**
+
+The trimmed reads, as a list of paired FASTQ files (gzip-compressed) with the same sample names, and a JSON summary of how many reads were cut in each file. In the summary, a sample name with characters other than letters, digits, dots and hyphens shows them replaced by hyphens; the output collection keeps your original names.
+
+**Why these defaults**
+
+Window 4 and mean quality 15 kept more read pairs than DADA2's default settings on every one of four fungal mock communities, 5 to 57 points more, found members that the default
+lost, and added no false sequences. Twelve trims were compared; this one kept the most pairs while staying safe. Details:
+https://paytonyau.github.io/amplitrim-validation/its/trims/
+
+Not advised for single-end (forward-only) reads: there the trim let false sequences through.
+    ]]></help>
+    <expand macro="citations"/>
+</tool>
