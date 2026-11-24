@@ -14,6 +14,15 @@ conda install -c bioconda vsearch                                         # or: 
 pip install amplitrim
 ```
 
+Or in one step from [Bioconda](https://bioconda.github.io/recipes/amplitrim/README.html), which also installs vsearch (Linux and macOS, including Apple Silicon):
+
+```bash
+conda create -n amplitrim -c conda-forge -c bioconda amplitrim
+conda activate amplitrim
+```
+
+Bioconda does not build vsearch for Windows, so `conda install amplitrim` fails there with `nothing provides vsearch`. On Windows use the `pip` route below, or WSL (Ubuntu) and the commands above.
+
 The figure `summary.png` needs matplotlib, which is optional: `pip install "amplitrim[plot]"`. Without it AmpliTrim writes `REPORT.md` and `summary.json` as usual and says that no figure was drawn.
 
 **Windows** (Anaconda or Miniconda Prompt). The Python packages all have Windows builds on PyPI, so use `pip` inside a conda

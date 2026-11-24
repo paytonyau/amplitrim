@@ -66,6 +66,8 @@ What held, what did not, and the limits are on the [validation page](https://git
 
 ```bash
 pip install amplitrim      # Python 3.9 or later; vsearch must also be on your PATH
+# or, on Linux and macOS, from Bioconda (vsearch comes with it; not available for native Windows, use pip there):
+# conda install -c conda-forge -c bioconda amplitrim
 amplitrim --input-dir reads/ --work-dir work --out-dir report
 ```
 

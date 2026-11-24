@@ -154,6 +154,8 @@ header.site nav[aria-label="Sites"] li{margin:0 1.1rem 0 0}}
 <section class="wrap" id="quick-start">
 <h2>Quick start</h2>
 <div class="codeblock copyable"><pre><code>pip install amplitrim      # Python 3.9 or later; vsearch must also be on your PATH
+# or, on Linux and macOS, from Bioconda (vsearch comes with it; not available for native Windows, use pip there):
+# conda install -c conda-forge -c bioconda amplitrim
 amplitrim --input-dir reads/ --work-dir work --out-dir report</code></pre></div>
 <p>Example output (from simulated reads; your numbers will differ):</p>
 <div class="codeblock"><pre><code>AmpliTrim 0.4.1
