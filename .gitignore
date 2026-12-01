@@ -15,6 +15,8 @@ dist/
 work/
 report/
 *.fastq.gz
+# the small test reads of the Galaxy wrapper (4 files, about 150 KB) are source
+!galaxy/amplitrim/test-data/*.fastq.gz
 *.fasta
 *.qza
 *.qzv
