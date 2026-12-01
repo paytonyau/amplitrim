@@ -3,6 +3,7 @@
 import contextlib
 import gzip
 import io
+import os
 import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -17,9 +18,24 @@ TOOLS = ["amplitrim.xml", "amplitrim_trim.xml"]
 pytestmark = pytest.mark.skipif(not G.is_dir(), reason="the Galaxy wrapper is in the repository only, not in the source distribution")
 
 
+@contextlib.contextmanager
+def wide_terminal():
+    """argparse wraps its help text to the width of the terminal (the COLUMNS variable), which splits phrases such as 'default 50,000' across lines on some machines.
+    A very wide terminal means the text is never wrapped, so the test gives the same answer everywhere."""
+    old = os.environ.get("COLUMNS")
+    os.environ["COLUMNS"] = "10000"
+    try:
+        yield
+    finally:
+        if old is None:
+            os.environ.pop("COLUMNS", None)
+        else:
+            os.environ["COLUMNS"] = old
+
+
 def help_text(*argv):
     out = io.StringIO()
-    with contextlib.redirect_stdout(out), pytest.raises(SystemExit) as e:
+    with wide_terminal(), contextlib.redirect_stdout(out), pytest.raises(SystemExit) as e:
         main(list(argv) + ["--help"])
     assert e.value.code == 0
     return out.getvalue()
